@@ -636,11 +636,11 @@ export default function BatiSono() {
 
       <TouchableOpacity
         style={styles.botaoPerfil}
-        onPress={() => navegar('/chatbot')}
-        accessibilityLabel="Abrir assistente virtual"
+        onPress={() => navegar('/contas')}
+        accessibilityLabel="Abrir tela de banco de contas"
       >
         <Ionicons
-          name="chatbubbles-outline"
+          name="person-circle-outline"
           size={24}
           color={C.texto}
         />

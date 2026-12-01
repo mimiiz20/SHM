@@ -1,22 +1,52 @@
-import {StyleSheet,Text,View,ScrollView,TouchableOpacity,Animated,Easing,TextInput,Pressable,} from 'react-native';
+
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  TouchableOpacity,
+  Animated,
+  Easing,
+  TextInput,
+  Pressable,
+  Alert,
+} from 'react-native';
+
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import {initializeDatabase,getDatabase,} from '../database/database';
+
+import {
+  initializeDatabase,
+  cadastrarPaciente,
+  definirUsuarioLogado,
+} from '../database/database';
 
 export default function Cadastro() {
 
+  // ============================================================
   // DADOS DO USUÁRIO
+  // ============================================================
 
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
 
+  // ============================================================
   // TERMOS E PRIVACIDADE
+  // ============================================================
 
   const [aceitouTermos, setAceitouTermos] = useState(false);
   const [aceitouPrivacidade, setAceitouPrivacidade] = useState(false);
 
+  // ============================================================
+  // ESTADOS DO CADASTRO
+  // ============================================================
+
+  const [bancoPronto, setBancoPronto] = useState(false);
+  const [cadastrando, setCadastrando] = useState(false);
+
+  // ============================================================
   // ANIMAÇÃO DOS ARCOS
   // ============================================================
 
@@ -28,55 +58,50 @@ export default function Cadastro() {
   // ANIMAÇÃO DO TÍTULO
   // ============================================================
 
-  const titleTranslate = useRef(
-    new Animated.Value(-80)
-  ).current;
-
-  const titleOpacity = useRef(
-    new Animated.Value(0)
-  ).current;
-
-  const titleScale = useRef(
-    new Animated.Value(0.88)
-  ).current;
+  const titleTranslate = useRef(new Animated.Value(-80)).current;
+  const titleOpacity = useRef(new Animated.Value(0)).current;
+  const titleScale = useRef(new Animated.Value(0.88)).current;
 
   // ============================================================
   // ANIMAÇÃO DO CARD
   // ============================================================
 
-  const cardTranslate = useRef(
-    new Animated.Value(45)
-  ).current;
-
-  const cardOpacity = useRef(
-    new Animated.Value(0)
-  ).current;
+  const cardTranslate = useRef(new Animated.Value(45)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
 
   // ============================================================
   // INICIALIZAÇÃO DO BANCO
   // ============================================================
 
   useEffect(() => {
+    let ativo = true;
 
     const prepararBanco = async () => {
-
       try {
-
         await initializeDatabase();
 
+        if (ativo) {
+          setBancoPronto(true);
+          console.log('Banco pronto para cadastro.');
+        }
+
       } catch (error) {
+        console.error('Erro ao inicializar banco:', error);
 
-        console.error(
-          'Erro ao inicializar banco:',
-          error
-        );
-
+        if (ativo) {
+          Alert.alert(
+            'Erro no banco de dados',
+            'Não foi possível preparar o banco. Feche e abra o aplicativo novamente.'
+          );
+        }
       }
-
     };
 
     prepararBanco();
 
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   // ============================================================
@@ -85,20 +110,9 @@ export default function Cadastro() {
 
   useEffect(() => {
 
-    // ------------------------------------------------------------
-    // ARCOS
-    // ------------------------------------------------------------
-
-    const animateArc = (
-      animation,
-      duration,
-      delay = 0
-    ) => {
-
-      Animated.loop(
-
+    const animateArc = (animation, duration, delay = 0) => {
+      const loop = Animated.loop(
         Animated.sequence([
-
           Animated.delay(delay),
 
           Animated.timing(animation, {
@@ -114,23 +128,21 @@ export default function Cadastro() {
             easing: Easing.inOut(Easing.ease),
             useNativeDriver: true,
           }),
-
         ])
+      );
 
-      ).start();
+      loop.start();
 
+      return loop;
     };
 
-    animateArc(arc1, 9000);
-    animateArc(arc2, 12000, 1000);
-    animateArc(arc3, 15000, 2000);
+    const loop1 = animateArc(arc1, 9000);
+    const loop2 = animateArc(arc2, 12000, 1000);
+    const loop3 = animateArc(arc3, 15000, 2000);
 
-    // ------------------------------------------------------------
     // TÍTULO
-    // ------------------------------------------------------------
 
-    Animated.parallel([
-
+    const animacaoTitulo = Animated.parallel([
       Animated.timing(titleTranslate, {
         toValue: 0,
         duration: 900,
@@ -146,7 +158,6 @@ export default function Cadastro() {
       }),
 
       Animated.sequence([
-
         Animated.timing(titleScale, {
           toValue: 1.06,
           duration: 550,
@@ -160,17 +171,14 @@ export default function Cadastro() {
           tension: 80,
           useNativeDriver: true,
         }),
-
       ]),
+    ]);
 
-    ]).start();
+    animacaoTitulo.start();
 
-    // ------------------------------------------------------------
     // CARD
-    // ------------------------------------------------------------
 
-    Animated.parallel([
-
+    const animacaoCard = Animated.parallel([
       Animated.timing(cardTranslate, {
         toValue: 0,
         duration: 700,
@@ -186,8 +194,18 @@ export default function Cadastro() {
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       }),
+    ]);
 
-    ]).start();
+    animacaoCard.start();
+
+    return () => {
+      loop1.stop();
+      loop2.stop();
+      loop3.stop();
+
+      animacaoTitulo.stop();
+      animacaoCard.stop();
+    };
 
   }, []);
 
@@ -211,150 +229,137 @@ export default function Cadastro() {
   });
 
   // ============================================================
-  // CADASTRAR USUÁRIO
+  // CADASTRAR PACIENTE
   // ============================================================
 
   const cadastrarUsuario = async () => {
 
+    if (cadastrando) return;
+
     try {
 
       // ----------------------------------------------------------
-      // VALIDAÇÃO DOS CAMPOS
+      // VERIFICAR INICIALIZAÇÃO
       // ----------------------------------------------------------
 
-      if (
-        !nome.trim() ||
-        !email.trim() ||
-        !senha.trim()
-      ) {
-
-        alert('Preencha todos os campos.');
+      if (!bancoPronto) {
+        Alert.alert(
+          'Aguarde',
+          'O banco de dados ainda está sendo inicializado.'
+        );
 
         return;
       }
 
       // ----------------------------------------------------------
-      // PEGA O BANCO
+      // VALIDAR CAMPOS
       // ----------------------------------------------------------
 
-      const database = await getDatabase();
+      const nomeFinal = nome.trim();
+      const emailFinal = email.trim().toLowerCase();
+      const senhaFinal = senha;
+
+      if (!nomeFinal || !emailFinal || !senhaFinal.trim()) {
+        Alert.alert(
+          'Campos obrigatórios',
+          'Preencha todos os campos.'
+        );
+
+        return;
+      }
+
+      if (!emailFinal.includes('@') || !emailFinal.includes('.')) {
+        Alert.alert(
+          'E-mail inválido',
+          'Digite um endereço de e-mail válido.'
+        );
+
+        return;
+      }
+
+      if (!aceitouTermos || !aceitouPrivacidade) {
+        Alert.alert(
+          'Atenção',
+          'É necessário aceitar os Termos de Uso e a Política de Privacidade.'
+        );
+
+        return;
+      }
+
+      setCadastrando(true);
 
       // ----------------------------------------------------------
-      // CADASTRA O USUÁRIO
+      // GARANTIR QUE O BANCO ESTEJA INICIALIZADO
       // ----------------------------------------------------------
 
-      const resultado = await database.runAsync(
-
-        `INSERT INTO usuarios
-         (nome, email, senha)
-         VALUES (?, ?, ?);`,
-
-        nome.trim(),
-
-        email
-          .trim()
-          .toLowerCase(),
-
-        senha
-
-      );
+      await initializeDatabase();
 
       // ----------------------------------------------------------
-      // PEGA O ID DO USUÁRIO CRIADO
+      // CADASTRAR PACIENTE
+      // ----------------------------------------------------------
+      // A função cadastra automaticamente como:
+      // tipo_usuario = 'paciente'
       // ----------------------------------------------------------
 
-      const usuarioId =
-        resultado.lastInsertRowId;
+      const usuario = await cadastrarPaciente({
+        nome: nomeFinal,
+        email: emailFinal,
+        senha: senhaFinal,
+      });
 
-      console.log(
-        'Usuário cadastrado com sucesso!'
-      );
+      const usuarioId = usuario.id;
 
-      console.log(
-        'ID do usuário:',
-        usuarioId
-      );
+      console.log('Paciente cadastrado:', usuarioId);
 
       // ----------------------------------------------------------
-      // CRIA A SESSÃO
+      // CRIAR SESSÃO
       // ----------------------------------------------------------
-      //
       // onboarding_concluido = 0
-      //
-      // Isso significa:
-      //
-      // "O usuário acabou de se cadastrar,
-      // mas ainda não terminou as etapas iniciais."
-      //
       // ----------------------------------------------------------
 
-      await database.runAsync(
+      await definirUsuarioLogado(usuarioId, 0);
 
-        `INSERT OR REPLACE INTO sessao
-         (id, usuario_id, onboarding_concluido)
-         VALUES (1, ?, 0);`,
-
-        Number(usuarioId)
-
-      );
-
-      console.log(
-        'Sessão criada com sucesso!'
-      );
-
-      console.log(
-        'Onboarding ainda não concluído.'
-      );
+      console.log('Sessão criada:', usuarioId);
+      console.log('Onboarding ainda não concluído.');
 
       // ----------------------------------------------------------
-      // VAI PARA O RELÓGIO
-      // ----------------------------------------------------------
-      //
-      // O usuarioId é enviado para o relogio.js
-      // para que ele continue pertencendo
-      // ao mesmo usuário.
-      //
+      // IR PARA O QUESTIONÁRIO
       // ----------------------------------------------------------
 
       router.push({
-
-        pathname: '/quest',
-
+        pathname: '/batisono',
         params: {
           usuarioId: String(usuarioId),
         },
-
       });
 
     } catch (error) {
 
-      console.error(
-        'Erro ao cadastrar usuário:',
-        error
+      console.error('Erro ao cadastrar usuário:', error);
+
+      const mensagemErro = String(
+        error?.message || ''
       );
 
-      // ----------------------------------------------------------
-      // E-MAIL JÁ EXISTENTE
-      // ----------------------------------------------------------
-
       if (
-        error.message?.includes('UNIQUE')
+        mensagemErro.includes('UNIQUE') ||
+        mensagemErro.includes('usuarios.email')
       ) {
-
-        alert(
-          'Este e-mail já está cadastrado.'
+        Alert.alert(
+          'E-mail já cadastrado',
+          'Este e-mail já está sendo utilizado por outra conta.'
         );
 
       } else {
-
-        alert(
-          'Não foi possível realizar o cadastro.'
+        Alert.alert(
+          'Erro no cadastro',
+          'Não foi possível realizar o cadastro. Verifique sua conexão com o banco de dados e tente novamente.'
         );
-
       }
 
+    } finally {
+      setCadastrando(false);
     }
-
   };
 
   // ============================================================
@@ -377,21 +382,9 @@ export default function Cadastro() {
           '#E3E1D2',
           '#FFF5B8',
         ]}
-        locations={[
-          0,
-          0.25,
-          0.52,
-          0.78,
-          1,
-        ]}
-        start={{
-          x: 0,
-          y: 0,
-        }}
-        end={{
-          x: 1,
-          y: 1,
-        }}
+        locations={[0, 0.25, 0.52, 0.78, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
 
@@ -406,12 +399,8 @@ export default function Cadastro() {
           styles.arcOne,
           {
             transform: [
-              {
-                translateX: moveArc1,
-              },
-              {
-                rotate: '18deg',
-              },
+              { translateX: moveArc1 },
+              { rotate: '18deg' },
             ],
           },
         ]}
@@ -424,12 +413,8 @@ export default function Cadastro() {
           styles.arcTwo,
           {
             transform: [
-              {
-                translateX: moveArc2,
-              },
-              {
-                rotate: '-20deg',
-              },
+              { translateX: moveArc2 },
+              { rotate: '-20deg' },
             ],
           },
         ]}
@@ -442,12 +427,8 @@ export default function Cadastro() {
           styles.arcThree,
           {
             transform: [
-              {
-                translateX: moveArc3,
-              },
-              {
-                rotate: '12deg',
-              },
+              { translateX: moveArc3 },
+              { rotate: '12deg' },
             ],
           },
         ]}
@@ -460,6 +441,7 @@ export default function Cadastro() {
       <ScrollView
         contentContainerStyle={styles.scroll}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
 
         {/* ======================================================
@@ -469,17 +451,9 @@ export default function Cadastro() {
         <Animated.View
           style={{
             opacity: titleOpacity,
-
             transform: [
-
-              {
-                translateX: titleTranslate,
-              },
-
-              {
-                scale: titleScale,
-              },
-
+              { translateX: titleTranslate },
+              { scale: titleScale },
             ],
           }}
         >
@@ -503,19 +477,14 @@ export default function Cadastro() {
             styles.card,
             {
               opacity: cardOpacity,
-
               transform: [
-                {
-                  translateY: cardTranslate,
-                },
+                { translateY: cardTranslate },
               ],
             },
           ]}
         >
 
-          {/* ====================================================
-              NOME
-          ==================================================== */}
+          {/* NOME */}
 
           <Text style={styles.cardInfo}>
             NOME
@@ -527,11 +496,11 @@ export default function Cadastro() {
             placeholderTextColor="#999"
             value={nome}
             onChangeText={setNome}
+            autoCapitalize="words"
+            editable={!cadastrando}
           />
 
-          {/* ====================================================
-              EMAIL
-          ==================================================== */}
+          {/* EMAIL */}
 
           <Text style={styles.cardInfo}>
             EMAIL
@@ -543,13 +512,13 @@ export default function Cadastro() {
             placeholderTextColor="#999"
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
             value={email}
             onChangeText={setEmail}
+            editable={!cadastrando}
           />
 
-          {/* ====================================================
-              SENHA
-          ==================================================== */}
+          {/* SENHA */}
 
           <Text style={styles.cardInfo}>
             SENHA
@@ -562,6 +531,7 @@ export default function Cadastro() {
             secureTextEntry
             value={senha}
             onChangeText={setSenha}
+            editable={!cadastrando}
           />
 
           {/* ====================================================
@@ -570,33 +540,23 @@ export default function Cadastro() {
 
           <View style={styles.privacyContainer}>
 
-            {/* --------------------------------------------------
-                TERMOS
-            -------------------------------------------------- */}
+            {/* TERMOS */}
 
             <Pressable
               style={styles.checkRow}
-              onPress={() =>
-                setAceitouTermos(
-                  !aceitouTermos
-                )
-              }
+              disabled={cadastrando}
+              onPress={() => setAceitouTermos(valor => !valor)}
             >
 
               <View
                 style={[
                   styles.checkbox,
-                  aceitouTermos &&
-                    styles.checkboxChecked,
+                  aceitouTermos && styles.checkboxChecked,
                 ]}
               >
 
                 {aceitouTermos && (
-
-                  <Text style={styles.check}>
-                    ✓
-                  </Text>
-
+                  <Text style={styles.check}>✓</Text>
                 )}
 
               </View>
@@ -607,33 +567,23 @@ export default function Cadastro() {
 
             </Pressable>
 
-            {/* --------------------------------------------------
-                PRIVACIDADE
-            -------------------------------------------------- */}
+            {/* PRIVACIDADE */}
 
             <Pressable
               style={styles.checkRow}
-              onPress={() =>
-                setAceitouPrivacidade(
-                  !aceitouPrivacidade
-                )
-              }
+              disabled={cadastrando}
+              onPress={() => setAceitouPrivacidade(valor => !valor)}
             >
 
               <View
                 style={[
                   styles.checkbox,
-                  aceitouPrivacidade &&
-                    styles.checkboxChecked,
+                  aceitouPrivacidade && styles.checkboxChecked,
                 ]}
               >
 
                 {aceitouPrivacidade && (
-
-                  <Text style={styles.check}>
-                    ✓
-                  </Text>
-
+                  <Text style={styles.check}>✓</Text>
                 )}
 
               </View>
@@ -655,19 +605,26 @@ export default function Cadastro() {
               styles.nextButton,
 
               (!aceitouTermos ||
-                !aceitouPrivacidade) &&
-                styles.nextButtonDisabled,
+                !aceitouPrivacidade ||
+                !bancoPronto ||
+                cadastrando) && styles.nextButtonDisabled,
             ]}
             activeOpacity={0.85}
             disabled={
               !aceitouTermos ||
-              !aceitouPrivacidade
+              !aceitouPrivacidade ||
+              !bancoPronto ||
+              cadastrando
             }
             onPress={cadastrarUsuario}
           >
 
             <Text style={styles.nextButtonText}>
-              CONTINUAR
+              {cadastrando
+                ? 'CADASTRANDO...'
+                : !bancoPronto
+                  ? 'AGUARDE...'
+                  : 'CONTINUAR'}
             </Text>
 
           </TouchableOpacity>
@@ -680,15 +637,11 @@ export default function Cadastro() {
   );
 }
 
-// =================================================================
+// ============================================================
 // ESTILOS
-// =================================================================
+// ============================================================
 
 const styles = StyleSheet.create({
-
-  // ===============================================================
-  // CONTAINER
-  // ===============================================================
 
   container: {
     flex: 1,
@@ -702,9 +655,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
-  // ===============================================================
   // ARCOS
-  // ===============================================================
 
   arc: {
     position: 'absolute',
@@ -736,9 +687,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.17)',
   },
 
-  // ===============================================================
   // TÍTULO
-  // ===============================================================
 
   title: {
     fontSize: 45,
@@ -753,9 +702,7 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
 
-  // ===============================================================
   // CARD
-  // ===============================================================
 
   card: {
     width: '100%',
@@ -764,12 +711,10 @@ const styles = StyleSheet.create({
     padding: 24,
 
     shadowColor: '#30364D',
-
     shadowOffset: {
       width: 0,
       height: 5,
     },
-
     shadowOpacity: 0.10,
     shadowRadius: 12,
     elevation: 4,
@@ -795,9 +740,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
 
-  // ===============================================================
   // PRIVACIDADE
-  // ===============================================================
 
   privacyContainer: {
     width: '100%',
@@ -839,9 +782,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
 
-  // ===============================================================
   // BOTÃO
-  // ===============================================================
 
   nextButton: {
     width: '100%',
@@ -862,125 +803,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: 1,
-  },
-
-  // ===============================================================
-  // DIVISOR
-  // ===============================================================
-
-  dividerContainer: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 20,
-    marginBottom: 18,
-  },
-
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#D9DCE8',
-  },
-
-  dividerText: {
-    marginHorizontal: 12,
-    color: '#8A8FA3',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-
-  // ===============================================================
-  // GOOGLE
-  // ===============================================================
-
-  googleButton: {
-    width: '100%',
-    height: 52,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#D9DCE8',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  googleIcon: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#4285F4',
-    marginRight: 10,
-  },
-
-  googleButtonText: {
-    color: '#30364D',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-
-  // ===============================================================
-  // BOLINHAS
-  // ===============================================================
-
-  pageDots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 16,
-  },
-
-  pageDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-
-    shadowColor: '#30364D',
-
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-
-    shadowOpacity: 0.45,
-    shadowRadius: 4,
-    elevation: 4,
-
-    borderWidth: 1,
-    borderColor: 'rgba(48,54,77,0.25)',
-  },
-
-  pageDotActive: {
-    width: 17,
-    height: 17,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-
-    shadowColor: '#30364D',
-
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-
-    shadowOpacity: 0.55,
-    shadowRadius: 5,
-    elevation: 5,
-
-    borderWidth: 2,
-    borderColor: 'rgba(48,54,77,0.30)',
-  },
-
-  // ===============================================================
-  // RODAPÉ
-  // ===============================================================
-
-  footer: {
-    textAlign: 'center',
-    color: '#FFFFFF',
-    opacity: 0.75,
-    fontSize: 12,
   },
 
 });
